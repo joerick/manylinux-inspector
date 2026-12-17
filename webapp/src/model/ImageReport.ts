@@ -318,6 +318,8 @@ export function sortFields<T extends {id: string}>(fields: ArrayLike<T>|Iterable
             major: interpreterInfo.major,
             minor: interpreterInfo.minor,
             variant: interpreterInfo.variant,
+            // Keep each ABI together before sorting its packages.
+            pythonIdentifier,
             rest: packageName,
             isTransitiveDep,
         }
@@ -325,7 +327,7 @@ export function sortFields<T extends {id: string}>(fields: ArrayLike<T>|Iterable
 
     return orderBy(
         annotatedFields,
-        ['priority', 'interpreter', 'major', 'minor', 'variant', 'isTransitiveDep', 'rest', 'keypath'],
-        ['asc',      'asc',         'desc',  'desc',  'desc',    'asc',             'asc',  'asc'],
+        ['priority', 'interpreter', 'major', 'minor', 'variant', 'pythonIdentifier', 'isTransitiveDep', 'rest', 'keypath'],
+        ['asc',      'asc',         'desc',  'desc',  'desc',    'asc',              'asc',             'asc',  'asc'],
     ).map(item => item.field)
 }
