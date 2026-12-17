@@ -1,7 +1,9 @@
 {
   "metadata": {
     "image": "quay.io/pypa/musllinux_1_2_armv7l:2026.08.29-1",
-    "generated_at": 1787996356.4736402
+    "generated_at": 1787996356.4736402,
+    "manifest_digest": "sha256:25376cd34491f9f6ddc0f06e64b3338a59a7356f281ec86933aec6050417a153",
+    "digest_source": "backfill"
   },
   "data": {
     "log": [

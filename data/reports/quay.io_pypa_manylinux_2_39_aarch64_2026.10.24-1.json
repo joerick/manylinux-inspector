@@ -1,7 +1,9 @@
 {
   "metadata": {
     "image": "quay.io/pypa/manylinux_2_39_aarch64:2026.10.24-1",
-    "generated_at": 1792867824.9535642
+    "generated_at": 1792867824.9535642,
+    "manifest_digest": "sha256:81fb61f4c091e82cb4e949eddcef9ceed821e848d6b6b61a0b7dcf3f1fd3ad4b",
+    "digest_source": "backfill"
   },
   "data": {
     "log": [
