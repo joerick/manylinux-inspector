@@ -31,6 +31,14 @@ jobs:
         npm ci
         npm run build
 
+    - name: Test the production webapp
+      if: github.event_name == 'push' || github.event_name == 'pull_request'
+      working-directory: webapp
+      run: |
+        npx tsc -p e2e --noEmit
+        npx playwright install --with-deps chromium
+        npm run test:e2e -- --project=chromium
+
     - name: Upload
       uses: actions/upload-pages-artifact@v3
       with:

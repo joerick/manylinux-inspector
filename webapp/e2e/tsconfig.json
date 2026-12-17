@@ -1,4 +1,10 @@
 {
   "extends": "@vue/tsconfig/tsconfig.node.json",
-  "include": ["./**/*"]
+  "include": ["./**/*", "../playwright.config.ts"],
+  "compilerOptions": {
+    "lib": ["es2020", "dom"],
+    "preserveValueImports": false,
+    "importsNotUsedAsValues": "remove",
+    "verbatimModuleSyntax": true
+  }
 }

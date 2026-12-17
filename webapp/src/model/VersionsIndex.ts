@@ -35,6 +35,7 @@ export class VersionsIndex {
             }
             const url = new URL('../data/index.json', import.meta.url)
             const response = await fetch(url.toString())
+            if (!response.ok) throw new Error(`Image index · HTTP ${response.status} · ${await response.text()}`)
             const indexJSON = await response.json() as IndexJSON
             this.instance = new VersionsIndex(indexJSON)
             return this.instance
@@ -62,8 +63,8 @@ export class VersionsIndex {
     }
 
     search(query: string): VersionRef[] {
-        const queryLower = query.toLowerCase()
-        const queryLowerParts = queryLower.split(',')
+        const queryLower = query.trim().toLowerCase()
+        const queryLowerParts = queryLower.split(',').map(part => part.trim()).filter(Boolean)
 
         if (queryLower.length < 3) {
             return []
@@ -74,7 +75,7 @@ export class VersionsIndex {
         }
 
         if (queryLower == 'all') {
-            return this.allVersionRefs
+            return this.allVersionRefs.slice()
         }
 
         return this.indexJSON.versions_reports.filter(versionRef => {

@@ -14,7 +14,7 @@ const indexLoader = useAsyncState(
 
 const availableStandards = computed(() => {
   const index = indexLoader.state.value;
-  if (!index) return standards
+  if (!index) return []
 
   let result = index.allVersionRefs.map(ref => ({
     name: ref.name,
@@ -50,6 +50,7 @@ function getStandardDescription(name: string) {
     <div class="spacer" style="height: 60px;"></div>
 
     <div class="margins">
+      <div v-if="indexLoader.error.value" role="alert">{{ indexLoader.error.value }}</div>
       <div class="standard" v-for="standard in availableStandards">
         <h2>
           <router-link :to="{ name: 'standard', params: { name: standard.name } }" >

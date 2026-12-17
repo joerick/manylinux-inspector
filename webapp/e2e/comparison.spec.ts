@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './browser'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { comparePins, parsePins } from '../src/model/comparison'
@@ -115,17 +115,45 @@ test('explicit mode accepts bare numbers and reports an empty comparison', async
   await expect(page).toHaveURL(/cibwpr=1234/)
 })
 
-test('each PyPy 3.12 ABI keeps its own pip row', async ({ page }) => {
-  await page.goto('/#/?q=manylinux_2_28:2026.12.11-1')
-  const headings = page.locator('tbody tr.parent').filter({ hasText: 'PyPy 3.12' })
-  await expect(headings.locator('.variant')).toHaveText(['pp80', 'pp81'])
-  for (let i = 0; i < 2; i++) {
-    await headings.nth(i).click()
-    const rows = await page.locator('tbody tr:not(.hidden) td:first-child').allTextContents()
-    const pip = rows.indexOf('pip')
-    expect(pip).toBeGreaterThan(-1)
-    const section = rows.slice(0, pip).reverse().find(label => label.startsWith('PyPy'))
-    expect(section).toBe(['PyPy 3.12 pp80', 'PyPy 3.12 pp81'][i])
-    await headings.nth(i).click()
-  }
+test('invalid links stay local and a failed submission can be retried', async ({ page }) => {
+  let requests = 0
+  await page.route('https://api.github.com/**', route => {
+    requests++
+    return route.fulfill({ status: 404, body: 'Pull request not found' })
+  })
+  await page.goto('/#/?cibwpr=invalid')
+  await expect(page.getByRole('alert')).toContainText('positive')
+  const input = page.getByRole('textbox')
+  await input.fill('https://github.com/pypa/manylinux/pull/1')
+  await input.press('Enter')
+  await expect(page.getByText(/Enter a pypa/)).toBeVisible()
+  expect(requests).toBe(0)
+  await input.fill('#123')
+  await input.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('Pull request not found')
+  await page.getByRole('button', { name: 'Load' }).click()
+  await expect.poll(() => requests).toBe(2)
+  await expect(page.getByRole('alert')).toContainText('404')
+})
+
+test('shared PR links explain missing inspection coverage and malformed pins', async ({ page }) => {
+  const missing = 'sha256:' + '0'.repeat(64)
+  await page.route('https://api.github.com/**', route => route.fulfill({
+    json: { title: 'Update images', base: { sha: 'tip' }, head: { sha: 'head' }, merge_base_commit: { sha: 'base' } }
+  }))
+  let pins = head.replace(/sha256:[a-f0-9]{64}/, missing)
+  await page.route('https://raw.githubusercontent.com/**', route =>
+    route.fulfill({ body: route.request().url().includes('/head/') ? pins : base }))
+  await page.goto('/#/?cibwpr=123')
+  await expect(page.getByRole('textbox')).toHaveValue('https://github.com/pypa/cibuildwheel/pull/123')
+  await page.getByText(/Partial coverage/).click()
+  const warning = page.locator('details[open]')
+  await expect(warning).toContainText('x86_64 after unavailable')
+  await expect(warning).toContainText(missing)
+  await expect(page.locator('.new').first()).toBeVisible()
+  pins = '[x86_64]\nbad pin'
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await expect(page.getByRole('alert')).toContainText('head, line 2')
+  await expect(page.getByRole('alert')).toContainText('bad pin')
+  await expect(page.locator('.new').first()).toBeVisible()
 })

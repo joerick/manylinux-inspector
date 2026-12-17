@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Header from '@/components/Header.vue';
 import { VersionsIndex } from '@/model/VersionsIndex';
-import { standards } from '@/model/standards';
+import NotFound from './NotFound.vue'
 import { useAsyncState } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -16,15 +16,11 @@ const route = useRoute()
 const standardName = computed(() => route.params.name as string)
 const tag = computed(() => route.params.tag as string)
 
-const standard = computed(() => {
-  return standards.find(s => s.name == standardName.value)
-})
-
 const versionLoader = useAsyncState(
   async () => {
     const index = await VersionsIndex.get()
     const ref = index.allVersionRefs.find(ref => ref.name == standardName.value && ref.tag == tag.value)
-    if (!ref) throw new Error('Not found')
+    if (!ref) return null
     const version = await Version.getWithFilename(ref.filename)
     selectedImage.value = version.images[0]
     return version
@@ -46,8 +42,7 @@ const pythonsTable = computed(() => {
 
   let pythonFields = version.value.fields.filter(f => f.id.startsWith('python.')) ?? []
   pythonFields = sortFields(pythonFields)
-  const pythonIds = pythonEnvironments.map(p => p.identifier)
-  const subfieldIds = new Set(pythonFields.map(f => f.id.split('.').slice(2).join('.')))
+  const subfieldIds = new Set(pythonFields.map(f => f.id.split('.').slice(2).join('.')).filter(Boolean))
   const headers = ['Python', 'Version', 'Path', ...subfieldIds]
   const rows = [] as string[][]
 
@@ -68,7 +63,8 @@ const pythonsTable = computed(() => {
 
 <template>
   <div v-if="versionLoader.isLoading.value" class="loading"></div>
-  <div v-else-if="versionLoader.error.value" class="error">{{ versionLoader.error }}</div>
+  <div v-else-if="versionLoader.error.value" role="alert">{{ versionLoader.error.value }}</div>
+  <NotFound v-else-if="!version" />
   <div v-else-if="version" class="version">
     <Header />
 
@@ -146,7 +142,7 @@ const pythonsTable = computed(() => {
       <table class="python-envs">
         <thead>
           <tr>
-            <th v-for="header in pythonsTable?.headers">{{header}}</th>
+            <th scope="col" v-for="header in pythonsTable?.headers">{{header}}</th>
           </tr>
         </thead>
         <tbody>

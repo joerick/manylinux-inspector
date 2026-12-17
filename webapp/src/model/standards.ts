@@ -7,13 +7,13 @@ export const standards: Standard[] = [
     {
         name: 'manylinux_2_34',
         description:
-            'manylinux_2_34 is the latest of the manylinux standards, with a glibc version of 2.34.' +
-            "It's based on AlmaLinux, which is an community-driven Linux distribution that forked from CentOS and RHEL." +
+            'manylinux_2_34 uses glibc 2.34. ' +
+            "It's based on AlmaLinux, which is a community-driven Linux distribution that forked from CentOS and RHEL. " +
             'Its tag was defined in the generic PEP600.',
     },
     {
         name: 'manylinux_2_28',
-        description: "manylinux_2_28 is a previous manylinux standard, with a glibc version of 2.28. It's based on AlmaLinux, which is an community-driven Linux distribution that forked from CentOS and RHEL. Its tag was defined in the generic PEP600.",
+        description: "manylinux_2_28 is a previous manylinux standard, with a glibc version of 2.28. It's based on AlmaLinux, which is a community-driven Linux distribution that forked from CentOS and RHEL. Its tag was defined in the generic PEP600.",
     },
     {
         name: 'manylinux_2_24',

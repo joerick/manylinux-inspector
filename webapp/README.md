@@ -39,21 +39,31 @@ npm run dev
 npm run build
 ```
 
-### Run End-to-End Tests with [Playwright](https://playwright.dev)
+### End-to-end tests
+
+From `webapp/`, run the suite against Vite with the browsers installed by Playwright.
 
 ```sh
-# Install browsers for the first run
+npm ci
 npx playwright install
-
-# When testing on CI, must build the project first
-npm run build
-
-# Runs the end-to-end tests
+npm run data
 npm run test:e2e
-# Runs the tests only on Chromium
-npm run test:e2e -- --project=chromium
-# Runs the tests of a specific file
-npm run test:e2e -- tests/example.spec.ts
-# Runs the tests in debug mode
-npm run test:e2e -- --debug
 ```
+
+Playwright starts or reuses the development server on port 5173.
+The tests use the local inspection data, mock GitHub responses, and block
+external HTTPS requests. The comparison fixtures come from cibuildwheel
+PR 3078. Keep these dated reports available when pruning old data.
+
+To run one file in a visible browser or reproduce the production checks locally, use
+
+```sh
+npm run test:e2e -- e2e/grid.spec.ts --project=chromium --headed
+npx tsc -p e2e --noEmit
+npm run build
+CI=1 npm run test:e2e -- --project=chromium
+```
+
+On pull requests and pushes to main, the webapp workflow runs Chromium
+against the built site on port 4173. For a local failure, open the trace
+with `npx playwright show-trace <path-to-trace.zip>`.

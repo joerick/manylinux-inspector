@@ -2,7 +2,7 @@
 import Version from '@/model/Version';
 import { VersionsIndex, type VersionRef } from '@/model/VersionsIndex';
 import { useAsyncState } from '@vueuse/core';
-import { computed, reactive, ref, toRaw, watch } from 'vue';
+import { computed, reactive, ref, shallowReactive, toRaw, watch } from 'vue';
 import Header from '@/components/Header.vue';
 import FixedHorizontalStickyVertical from '@/components/FixedHorizontalStickyVertical.vue';
 import { prNumber, prUrl } from '@/model/pullRequest'
@@ -100,22 +100,24 @@ const versionRefs = computed(() => {
 interface VersionLoader {
   ref: VersionRef,
   version: Version|null,
+  error?: string,
   abortController: AbortController,
 }
 const versionCache = reactive<{[filename: string]: VersionLoader|undefined}>({})
 
 const versionLoaders = ref<VersionLoader[]>([])
 const maxVisibleVersions = ref<number>(50)
-const versionsWereTruncated = ref(false)
+const versionsWereTruncated = computed(() => versionRefs.value.length > maxVisibleVersions.value)
+
+watch(input, () => { maxVisibleVersions.value = 50 })
 
 watch([versionRefs, maxVisibleVersions], ([versionRefs, maxVisibleVersions]) => {
   const newVersions: VersionLoader[] = []
-  let i = 0
-  let truncated = false
-  for (const versionRef of versionRefs) {
+  for (const versionRef of versionRefs.slice(0, maxVisibleVersions)) {
     let versionCacheItem = versionCache[versionRef.filename]
     if (!versionCacheItem) {
-      versionCacheItem = reactive({
+      // Reports are immutable. Only track the loading result, not every entry in every log.
+      versionCacheItem = shallowReactive({
         ref: versionRef,
         version: null,
         abortController: new AbortController(),
@@ -125,20 +127,14 @@ watch([versionRefs, maxVisibleVersions], ([versionRefs, maxVisibleVersions]) => 
         .then(version => { versionCacheItem!.version = version })
         .catch(error => {
           if (error.name !== 'AbortError') {
-            console.error('failed to load version', error)
+            versionCacheItem!.error = String(error)
           }
         })
     }
 
     versionCache[versionRef.filename] = versionCacheItem
     newVersions.push(versionCacheItem)
-    i += 1
-    if (i > maxVisibleVersions) {
-      truncated = true
-      break
-    }
   }
-  versionsWereTruncated.value = truncated
   versionLoaders.value = newVersions
 })
 
@@ -320,6 +316,7 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
         <button v-if="prMode" type="submit">Load</button>
       </form>
     </fixed-horizontal-sticky-vertical>
+    <div v-if="!prMode && indexLoader.error.value" role="alert">{{ indexLoader.error.value }}</div>
     <section v-if="prMode" class="summary">
       <div v-if="comparison" class="title">
         <a :href="prUrl(comparison.number)">
@@ -353,6 +350,7 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
               {{ version.ref.name }}:<br>
               {{ version.ref.tag }}
             </router-link>
+            <div v-if="version.error" role="alert">{{ version.error }}</div>
           </th>
           <th v-if="versionsWereTruncated">
             +{{ versionRefs.length - maxVisibleVersions }} more...<br>
@@ -408,9 +406,9 @@ table.comparing {
   .title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
   .title a { font-weight: 600; }
   code { color: #666; }
-  [role=alert] { white-space: pre-wrap; color: #b12029; }
   .warning { color: #884600; }
 }
+[role=alert] { color: #b12029; white-space: pre-wrap; overflow-wrap: anywhere; }
 .grid button { cursor: pointer; }
 .search-bar {
   align-items: center;
