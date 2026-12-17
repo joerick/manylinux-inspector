@@ -116,7 +116,12 @@ const pythonsTable = computed(() => {
         <tbody>
           <tr v-for="image in version.images">
             <td>{{ image.arch }}</td>
-            <td><code>{{ image.report.metadata.image }}</code></td>
+            <td>
+              <code>{{ image.report.metadata.image }}</code>
+              <div v-if="image.report.metadata.manifest_digest" style="overflow-wrap: anywhere">
+                <code>{{ image.report.metadata.manifest_digest }}</code>
+              </div>
+            </td>
           </tr>
         </tbody>
       </table>

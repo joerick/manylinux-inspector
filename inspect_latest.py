@@ -38,6 +38,7 @@ def get_repositories() -> list[Repository]:
 class Image:
     repository: Repository
     tag: str
+    digest: str
 
 
 def fetch_repo_tags(repository: Repository) -> dict:
@@ -80,7 +81,7 @@ def get_latest_image(repository: Repository) -> Image | None:
         print(f'No tag found for {repository} matching latest manifest {latest_tag["manifest_digest"]}', file=sys.stderr)
         return None
 
-    return Image(repository=repository, tag=tag_name)
+    return Image(repository, tag_name, latest_tag["manifest_digest"])
 
 
 def get_images(repository: Repository, *, within_days: int) -> list[Image]:
@@ -101,7 +102,7 @@ def get_images(repository: Repository, *, within_days: int) -> list[Image]:
         within_seconds = within_days * 24 * 60 * 60
         earliest_timestamp = time.time() - within_seconds
         if updated_timestamp.timestamp() > earliest_timestamp:
-            images.append(Image(repository=repository, tag=tag_name))
+            images.append(Image(repository, tag_name, tag_info["manifest_digest"]))
 
     return images
 
@@ -109,7 +110,10 @@ def get_images(repository: Repository, *, within_days: int) -> list[Image]:
 def inspect_image_wrapper(image: Image):
     print(f"Inspecting {image}", file=sys.stderr)
     try:
-        inspect_and_save(f'quay.io/{image.repository.namespace}/{image.repository.name}:{image.tag}')
+        inspect_and_save(
+            f"quay.io/{image.repository.namespace}/{image.repository.name}:{image.tag}",
+            digest=image.digest,
+        )
         print(f"Inspecting {image} complete.", file=sys.stderr)
     except Exception as e:
         print(f"Error inspecting {image}: {e}", file=sys.stderr)

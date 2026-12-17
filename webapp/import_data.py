@@ -40,10 +40,15 @@ def generate_versions_reports():
     reports_files = list(INPUT_REPORTS_DIR.glob("*.json"))
     reports = [json.loads(f.read_text()) for f in reports_files]
 
+    digests = {}
     reports_by_versions: dict[tuple, dict[str, dict]] = {}
     for report in reports:
         image_name = report["metadata"]["image"]
         report_name_parts = ImageNameParts.from_image_name(image_name)
+
+        if digest := report["metadata"].get("manifest_digest"):
+            repository, tag = image_name.rsplit(":", 1)
+            digests.setdefault(f"{repository}@{digest}", []).append(tag)
 
         # we want to group the archs together, because they're normally the same
         version_id = (report_name_parts.domain, report_name_parts.org, report_name_parts.name, report_name_parts.tag)
@@ -82,6 +87,9 @@ def generate_versions_reports():
             "filename": combined_report_file.name,
         })
 
+    for tags in digests.values():
+        tags.sort()
+    (OUTPUT_DATA_DIR / "digests.json").write_text(json.dumps(digests, sort_keys=True))
     return result
 
 

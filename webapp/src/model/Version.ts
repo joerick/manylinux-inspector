@@ -11,6 +11,7 @@ export default class Version {
     static async getWithFilename(filename: string, signal?: AbortSignal) {
         const versionURL = new URL(`../data/versions/${filename}`, import.meta.url)
         const response = await fetch(versionURL.toString(), {signal})
+        if (!response.ok) throw new Error(`${filename} · HTTP ${response.status} · ${await response.text()}`)
         const versionJSON = await response.json() as VersionJSON
         return new Version(versionJSON)
     }

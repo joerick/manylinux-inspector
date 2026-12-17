@@ -5,6 +5,8 @@ export interface ImageReportJSON {
     metadata: {
         image: string,
         generated_at: number,
+        manifest_digest?: string,
+        digest_source?: 'inspection' | 'backfill',
     }
     data: {
         log: LogEntry[],

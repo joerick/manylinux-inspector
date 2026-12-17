@@ -5,7 +5,11 @@ import { useAsyncState } from '@vueuse/core';
 import { computed, reactive, ref, toRaw, watch } from 'vue';
 import Header from '@/components/Header.vue';
 import FixedHorizontalStickyVertical from '@/components/FixedHorizontalStickyVertical.vue';
-import { useRoute, useRouter } from 'vue-router';
+import { prNumber, prUrl } from '@/model/pullRequest'
+import { useRoute, useRouter } from 'vue-router'
+import { usePullRequest } from './usePullRequest'
+import ComparisonHeader from '@/components/ComparisonHeader.vue'
+import ComparisonCell from '@/components/ComparisonCell.vue'
 import { compareStandardNames } from '@/model/standards';
 import { sortFields } from '@/model/ImageReport';
 
@@ -17,22 +21,72 @@ const indexLoader = useAsyncState(
 
 const router = useRouter()
 const route = useRoute()
-const searchTerm = computed({
-  get: () => {
-    const query = route.query as { q?: string }
-    return query.q ?? ''
-  },
-  set: (value) => {
-    router.replace({ query: { q: value }})
+const submittedPR = computed(() => {
+  const value = route.query.cibwpr
+  if (value === undefined) return undefined
+  return typeof value === 'string' ? value : ''
+})
+const { comparison, loading, error: loadError, refresh } = usePullRequest(submittedPR)
+
+const search = ref<HTMLInputElement>()
+const prMode = ref(false)
+const draft = ref('')
+const inputError = ref('')
+const changesOnly = ref(false)
+
+watch(submittedPR, number => {
+  prMode.value = number !== undefined
+  draft.value = number ? prUrl(number) : ''
+  inputError.value = ''
+  changesOnly.value = prMode.value
+}, { immediate: true })
+
+const input = computed({
+  get: () => prMode.value ? draft.value : String(route.query.q ?? ''),
+  set(value: string) {
+    inputError.value = ''
+    if (prMode.value || prNumber(value)) {
+      prMode.value = true
+      draft.value = value
+    } else {
+      router.replace({ query: { q: value } })
+    }
   }
 })
 
+function submit() {
+  if (!prMode.value) return
+  const id = prNumber(draft.value, true)
+  if (!id) {
+    inputError.value = 'Enter a pypa/cibuildwheel pull request URL or number.'
+    return
+  }
+  draft.value = prUrl(id)
+  if (id === submittedPR.value) refresh()
+  else router.push({ query: { cibwpr: id } })
+}
+
+function pastePR(event: ClipboardEvent) {
+  const value = event.clipboardData?.getData('text/plain')
+  if (value && prNumber(value)) {
+    event.preventDefault()
+    input.value = value.trim()
+  }
+}
+
+function switchMode(event: Event) {
+  prMode.value = (event.target as HTMLSelectElement).value === 'pr'
+  inputError.value = ''
+  if (!prMode.value) router.push({ query: {} })
+  search.value?.focus()
+}
+
 const versionRefs = computed(() => {
   const index = indexLoader.state.value
-  if (!index) {
+  if (prMode.value || !index) {
     return []
   }
-  const refs = index.search(searchTerm.value || 'latest')
+  const refs = index.search(input.value || 'latest')
   refs.sort((a, b) => {
     const compareNameResult = compareStandardNames(a.name, b.name)
     if (compareNameResult !== 0) {
@@ -105,6 +159,27 @@ const expandedFieldIds = reactive(new Set<string>())
 const moreInfoFieldIds = reactive(new Set<string>())
 const INITIALLY_HIDDEN_BEHIND_MORE_IDS = /^python\.\S*\.(?!build|pip|setuptools|wheel).*$/
 
+const changedRows = computed(() => {
+  const rows = new Set(comparison.value?.changed)
+  for (const id of rows) {
+    const parent = getParentId(id)
+    if (parent) rows.add(parent)
+  }
+  return rows
+})
+
+watch(comparison, data => {
+  expandedFieldIds.clear()
+  moreInfoFieldIds.clear()
+  if (!data) return
+  for (const id of changedRows.value) {
+    const parent = getParentId(id)
+    if (!parent) continue
+    expandedFieldIds.add(parent)
+    if (INITIALLY_HIDDEN_BEHIND_MORE_IDS.test(id)) moreInfoFieldIds.add(parent)
+  }
+})
+
 interface FieldDescriptor {
   id: string
   label: string
@@ -119,29 +194,27 @@ interface FieldDescriptor {
 const fieldsById = computed(() => {
   const result = new Map<string, FieldDescriptor>()
 
-  for (const versionCacheItem of versionLoaders.value) {
-    if (versionCacheItem.version) {
-      for (const field of versionCacheItem.version.fields) {
-        if (!result.has(field.id)) {
-          result.set(field.id, {
-            id: field.id,
-            label: field.label,
-            hasParent: false,
-            hasChildren: false,
-            isExpanded: expandedFieldIds.has(field.id),
-            isVisible: true,
-            hasMoreButton: false,
-            moreInfoVisible: moreInfoFieldIds.has(field.id),
-            level: 0,
-          })
-        }
-      }
-    }
+  function addField(field: { id: string, label: string }) {
+    if (comparison.value && changesOnly.value && !changedRows.value.has(field.id)) return
+    if (result.has(field.id)) return
+    result.set(field.id, {
+      id: field.id,
+      label: field.label,
+      hasParent: false,
+      hasChildren: false,
+      isExpanded: expandedFieldIds.has(field.id),
+      isVisible: true,
+      hasMoreButton: false,
+      moreInfoVisible: moreInfoFieldIds.has(field.id),
+      level: 0,
+    })
   }
+  if (comparison.value) comparison.value.fields.forEach(addField)
+  else for (const loader of versionLoaders.value) loader.version?.fields.forEach(addField)
 
   for (const fieldDescriptor of Array.from(result.values())) {
     let parent = result.get(getParentId(fieldDescriptor.id) ?? '')
-    const initiallyHiddenBehindMore = INITIALLY_HIDDEN_BEHIND_MORE_IDS.test(fieldDescriptor.id)
+    const initiallyHiddenBehindMore = !changesOnly.value && INITIALLY_HIDDEN_BEHIND_MORE_IDS.test(fieldDescriptor.id)
     if (!parent) continue
 
     fieldDescriptor.hasParent = true
@@ -233,15 +306,45 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
 
   <div class="grid">
     <fixed-horizontal-sticky-vertical :height="35" :z-index="10" :sticky-top="0">
-      <div class="search-bar">
-        <img class="icon" src="@/assets/search-menu-icon.svg" alt="search-menu" role="button" />
-        <input type="text" placeholder="latest" v-model="searchTerm" spellcheck="false" />
-      </div>
+      <form class="search-bar" @submit.prevent="submit">
+        <label class="mode">
+          <img class="icon" src="@/assets/search-menu-icon.svg" alt="" />
+          <span v-if="prMode">cibuildwheel PR</span>
+          <select aria-label="Search mode" :value="prMode ? 'pr' : 'query'" @change="switchMode">
+            <option value="query">Query</option>
+            <option value="pr">cibuildwheel PR</option>
+          </select>
+        </label>
+        <input ref="search" type="text" :placeholder="prMode ? 'PR URL or number' : 'latest'"
+               v-model="input" @paste="pastePR" spellcheck="false" aria-label="Query or PR URL" />
+        <button v-if="prMode" type="submit">Load</button>
+      </form>
     </fixed-horizontal-sticky-vertical>
-    <table cellspacing="0">
+    <section v-if="prMode" class="summary">
+      <div v-if="comparison" class="title">
+        <a :href="prUrl(comparison.number)">
+          #{{ comparison.number }} {{ comparison.title }}
+        </a>
+        <button @click="refresh" :disabled="loading">Refresh</button>
+        <code :title="comparison.base + ' → ' + comparison.head">
+          {{ comparison.base.slice(0, 8) }} → {{ comparison.head.slice(0, 8) }}
+        </code>
+        <label v-if="comparison.columns.length"><input type="checkbox" v-model="changesOnly" /> Changes only</label>
+      </div>
+      <div v-if="loading" role="status">Loading comparison…</div>
+      <div v-if="inputError" role="alert">{{ inputError }}</div>
+      <div v-if="loadError" role="alert">{{ loadError }}</div>
+      <div v-for="warning in comparison?.warnings" class="warning">⚠ {{ warning }}</div>
+      <div v-if="comparison && !comparison.columns.length">No image pin changes</div>
+      <div v-else-if="comparison && changesOnly && !comparison.changed.size">No changes in comparable fields</div>
+    </section>
+    <table cellspacing="0" :class="{ comparing: comparison }">
       <thead>
         <tr>
           <th></th>
+          <th v-for="column in comparison?.columns" :key="column.family">
+            <ComparisonHeader :column="column" />
+          </th>
           <th v-for="version in versionLoaders" :key="version.ref.filename">
             <router-link :to="{
               name: 'version',
@@ -260,7 +363,7 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="field in fields"
+        <tr v-for="field in fields" :key="field.id"
             :class="{parent: field.hasChildren,
                      expanded: field.isExpanded,
                      hidden: !field.isVisible,
@@ -269,6 +372,10 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
             @click="rowClicked($event, field)">
           <td>
             <span class="name" v-html="field.label"></span>
+          </td>
+          <td v-for="column in comparison?.columns" :key="column.family">
+            <ComparisonCell v-if="field.id !== 'global-tools' && !field.id.endsWith('.~moreInfo')"
+              :groups="column.cells.get(field.id)" :incomplete="column.incomplete" />
           </td>
           <td v-for="version in versionLoaders" :key="version.ref.filename">
             {{ version.version ? getFieldValue(field.id, version.version) : '' }}
@@ -283,7 +390,39 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
 .grid {
   font-size: 14px;
 }
+table.comparing {
+  th:not(:first-child), td:not(:first-child) {
+    min-width: 242px;
+    max-width: 300px;
+    white-space: normal;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+}
+.summary {
+  position: sticky;
+  left: 0;
+  width: min(100vw, 1100px);
+  padding: 10px 20px;
+  overflow-wrap: anywhere;
+  .title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+  .title a { font-weight: 600; }
+  code { color: #666; }
+  [role=alert] { white-space: pre-wrap; color: #b12029; }
+  .warning { color: #884600; }
+}
+.grid button { cursor: pointer; }
 .search-bar {
+  align-items: center;
+  .mode {
+    position: relative;
+    display: flex;
+    gap: 8px;
+    color: white;
+    font-size: 12px;
+    select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+    &:focus-within { outline: 1px solid white; }
+  }
   background-color: black;
   padding: 0 36px;
 
@@ -297,6 +436,7 @@ function rowClicked(event: MouseEvent, field: FieldDescriptor) {
   }
   input[type="text"] {
     flex: 1;
+    min-width: 0;
 
     border: none;
     background: none;
