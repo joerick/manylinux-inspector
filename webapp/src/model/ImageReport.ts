@@ -240,9 +240,10 @@ export class PythonEnvironment {
     }
 
     get prettyName(): { name: string, variant?: string } {
-        const { interpreter, major, minor, variant } = this.identifierInfo
+        const { interpreterId, interpreter, major, minor, variant } = this.identifierInfo
+        const abi = interpreterId === 'pp' ? this.identifier.match(/_(pp\d+)$/)?.[1] : undefined
 
-        return { name: `${interpreter} ${major}.${minor}`, variant }
+        return { name: `${interpreter} ${major}.${minor}`, variant: abi ? ` ${abi}` : variant }
     }
 
     get pythonVersion(): string | null {
