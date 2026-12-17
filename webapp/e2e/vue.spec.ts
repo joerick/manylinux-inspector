@@ -69,6 +69,11 @@ test('review PR 3078 from captured pins, refresh failure, detail and history', a
   await expect(page.locator('thead th')).toHaveCount(8)
   await expect(page.locator('details')).toHaveCount(0)
   await expect(page.locator('.new').first()).toBeVisible()
+  // musllinux has uv on only a subset of architectures in both revisions.
+  const uv = page.locator('tbody tr').filter({ has: page.getByText('uv', { exact: true }) })
+  const musl = uv.locator('td').filter({ hasText: 'armv7l' })
+  await expect(musl).toContainText('x86_64')
+  await expect(musl).not.toContainText(/ppc64le|s390x|—/)
   const rows = await page.locator('tbody tr:visible').count()
   await expect(page.getByLabel('Changes only')).toBeChecked()
   await page.getByLabel('Changes only').uncheck()

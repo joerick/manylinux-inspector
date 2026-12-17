@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { Group } from '@/model/comparison'
 defineProps<{ groups?: Group[], incomplete: boolean }>()
+
+// Keep the original group count for labels when only some architectures have the field.
+function hasValue(group: Group) {
+  return group.before !== undefined || group.after !== undefined
+}
+
 function display(value: Group['before']) {
   return value === undefined ? '—' : value ?? 'None'
 }
@@ -8,10 +14,10 @@ function display(value: Group['before']) {
 
 <template>
   <span v-if="!groups && !incomplete" class="absent">—</span>
-  <div v-for="group in groups">
+  <div v-for="group in groups?.filter(hasValue)">
     <small v-if="incomplete || groups!.length > 1">{{ group.archs.join(', ') }} </small>
     <template v-if="group.before === group.after">
-      <span :class="{ absent: group.before === undefined }">{{ display(group.before) }}</span>
+      {{ display(group.before) }}
     </template>
     <template v-else>
       <span :class="group.before === undefined ? 'absent' : 'old'">{{ display(group.before) }}</span>
